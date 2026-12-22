@@ -45,3 +45,18 @@ export async function listUsers(_req, res) {
   const users = await User.find().select('name role').sort({ name: 1 });
   res.json({ users });
 }
+
+export async function updateUserRole(req, res) {
+  const { role } = req.valid;
+  const user = await User.findById(req.params.id).select('name role');
+  if (!user) throw new HttpError(404, 'User not found');
+
+  if (user.role === 'admin' && role === 'engineer') {
+    const adminCount = await User.countDocuments({ role: 'admin' });
+    if (adminCount <= 1) throw new HttpError(409, 'Cannot demote the last admin');
+  }
+
+  user.role = role;
+  await user.save();
+  res.json({ user: { _id: user._id, name: user.name, role: user.role } });
+}

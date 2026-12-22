@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { token } from '../api/client.js';
 import { IncidentFilters } from '../components/IncidentFilters.jsx';
 import { IncidentForm } from '../components/IncidentForm.jsx';
 import { IncidentRow } from '../components/IncidentRow.jsx';
 import { Modal } from '../components/Modal.jsx';
 import { Pager } from '../components/Pager.jsx';
 import { Empty, ErrorState, Loading } from '../components/States.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 import { useApi } from '../hooks/useApi.js';
 
 export default function Incidents() {
@@ -15,7 +17,9 @@ export default function Incidents() {
   const [search, setSearch] = useState(urlSearch);
   const [lastUrlSearch, setLastUrlSearch] = useState(urlSearch);
   const [declaring, setDeclaring] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const navigate = useNavigate();
+  const toast = useToast();
 
   // Keep the box in step when the URL changes, e.g. with the back button.
   if (urlSearch !== lastUrlSearch) {
@@ -51,13 +55,44 @@ export default function Incidents() {
 
   const filtered = ['search', 'status', 'severity', 'service'].some((key) => params.has(key));
 
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const headers = token.get() ? { Authorization: `Bearer ${token.get()}` } : {};
+      const response = await fetch(`/api/incidents/export?${params}`, { headers });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'Could not export incidents');
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'incidents.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast('CSV exported');
+    } catch (failure) {
+      toast(failure.message, 'error');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <>
       <header className="page-head">
         <h1>Incidents</h1>
-        <button type="button" className="button primary" onClick={() => setDeclaring(true)}>
-          Declare incident
-        </button>
+        <div className="actions">
+          <button type="button" className="button" onClick={exportCsv} disabled={exporting}>
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+          <button type="button" className="button primary" onClick={() => setDeclaring(true)}>
+            Declare incident
+          </button>
+        </div>
       </header>
 
       <IncidentFilters

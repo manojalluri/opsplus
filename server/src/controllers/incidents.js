@@ -14,6 +14,27 @@ const POPULATE = [
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+function buildIncidentFilter({ status, severity, service, search }) {
+  const filter = {};
+  if (status === 'open') filter.status = { $ne: 'resolved' };
+  else if (status) filter.status = status;
+  if (severity) filter.severity = severity;
+  if (service) filter.service = service;
+  if (search) {
+    const number = /^(?:inc-?)?(\d+)$/i.exec(search);
+    filter.$or = [{ title: new RegExp(escapeRegex(search), 'i') }];
+    if (number) filter.$or.push({ number: Number(number[1]) });
+  }
+  return filter;
+}
+
+function csvCell(value) {
+  let text = value instanceof Date ? value.toISOString() : String(value ?? '');
+  // Prefix formula triggers so spreadsheet apps treat values as plain text.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
 async function findIncident(id) {
   const incident = await Incident.findById(id);
   if (!incident) throw new HttpError(404, 'Incident not found');
@@ -30,18 +51,8 @@ async function send(res, incident, status = 200) {
 }
 
 export async function listIncidents(req, res) {
-  const { status, severity, service, search, page, limit } = req.valid;
-
-  const filter = {};
-  if (status === 'open') filter.status = { $ne: 'resolved' };
-  else if (status) filter.status = status;
-  if (severity) filter.severity = severity;
-  if (service) filter.service = service;
-  if (search) {
-    const number = /^(?:inc-?)?(\d+)$/i.exec(search);
-    filter.$or = [{ title: new RegExp(escapeRegex(search), 'i') }];
-    if (number) filter.$or.push({ number: Number(number[1]) });
-  }
+  const { page, limit } = req.valid;
+  const filter = buildIncidentFilter(req.valid);
 
   const [incidents, total] = await Promise.all([
     Incident.find(filter)
@@ -54,6 +65,43 @@ export async function listIncidents(req, res) {
   ]);
 
   res.json({ incidents, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+}
+
+export async function exportIncidents(req, res) {
+  const filter = buildIncidentFilter(req.valid);
+  const incidents = await Incident.find(filter)
+    .select('-timeline')
+    .sort({ startedAt: -1 })
+    .populate(POPULATE.slice(0, 2))
+    .lean();
+
+  const header = [
+    'Number',
+    'Title',
+    'Service',
+    'Severity',
+    'Status',
+    'Assignee',
+    'Started At',
+    'Acknowledged At',
+    'Resolved At',
+  ];
+  const rows = incidents.map((incident) => [
+    `INC-${String(incident.number).padStart(3, '0')}`,
+    incident.title,
+    incident.service?.name ?? '',
+    incident.severity,
+    incident.status,
+    incident.assignee?.name ?? '',
+    incident.startedAt ?? '',
+    incident.acknowledgedAt ?? '',
+    incident.resolvedAt ?? '',
+  ]);
+
+  const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="incidents.csv"');
+  res.send(csv);
 }
 
 export async function getIncident(req, res) {

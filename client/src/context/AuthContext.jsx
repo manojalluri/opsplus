@@ -27,11 +27,23 @@ export function AuthProvider({ children }) {
     setUser(data.user);
   }
 
+  async function refreshUser() {
+    const data = await api('/auth/me');
+    setUser(data.user);
+  }
+
   function logout() {
     token.clear();
     setUser(null);
   }
 
-  const value = { user, checking, isAdmin: user?.role === 'admin', authenticate, logout };
+  const value = {
+    user,
+    checking,
+    isAdmin: user?.role === 'admin',
+    authenticate,
+    refreshUser,
+    logout,
+  };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

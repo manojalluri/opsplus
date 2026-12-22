@@ -29,6 +29,12 @@ router.use(requireAuth);
 
 router.get('/auth/me', auth.me);
 router.get('/users', auth.listUsers);
+router.patch(
+  '/users/:id/role',
+  requireRole('admin'),
+  validate(s.updateUserRoleSchema),
+  auth.updateUserRole,
+);
 router.get('/dashboard', getDashboard);
 
 router.get('/services', services.listServices);
@@ -42,6 +48,11 @@ router.put(
 router.delete('/services/:id', requireRole('admin'), services.deleteService);
 
 router.get('/incidents', validate(s.listIncidentsSchema, 'query'), incidents.listIncidents);
+router.get(
+  '/incidents/export',
+  validate(s.listIncidentsSchema, 'query'),
+  incidents.exportIncidents,
+);
 router.post('/incidents', validate(s.createIncidentSchema), incidents.createIncident);
 router.get('/incidents/:id', incidents.getIncident);
 router.patch('/incidents/:id', validate(s.updateIncidentSchema), incidents.updateIncident);

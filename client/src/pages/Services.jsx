@@ -51,6 +51,57 @@ function ServiceForm({ service, onSaved, onCancel }) {
   );
 }
 
+function TeamRoles() {
+  const { data, error, reload } = useApi('/users');
+  const { user, refreshUser } = useAuth();
+  const toast = useToast();
+  const [savingId, setSavingId] = useState(null);
+
+  async function changeRole(member, role) {
+    setSavingId(member._id);
+    try {
+      await api(`/users/${member._id}/role`, { method: 'PATCH', body: { role } });
+      toast(`Updated ${member.name} to ${role}`);
+      await reload();
+      if (member._id === user?._id) await refreshUser();
+    } catch (failure) {
+      toast(failure.message, 'error');
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  return (
+    <section>
+      <h2>Team &amp; roles</h2>
+      {error && <ErrorState error={error} onRetry={reload} />}
+      {!data && !error && <Loading label="Loading team" />}
+      {data && (
+        <ul className="list">
+          {data.users.map((member) => (
+            <li key={member._id} className="service-row">
+              <div className="grow">
+                <strong>{member.name}</strong>
+                {member._id === user?._id && <small>You</small>}
+              </div>
+              <select
+                aria-label={`Role for ${member.name}`}
+                value={member.role}
+                disabled={savingId === member._id}
+                onChange={(e) => changeRole(member, e.target.value)}
+                style={{ width: 'auto' }}
+              >
+                <option value="admin">Admin</option>
+                <option value="engineer">Engineer</option>
+              </select>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function Services() {
   const { data, error, reload } = useApi('/services');
   const { isAdmin } = useAuth();
@@ -88,35 +139,39 @@ export default function Services() {
         )}
       </header>
 
-      {data.services.length === 0 ? (
-        <div className="panel">
-          <Empty title="No services yet">
-            <p>Incidents are logged against a service.</p>
-          </Empty>
-        </div>
-      ) : (
-        <ul className="list">
-          {data.services.map((service) => (
-            <li key={service._id} className="service-row">
-              <div className="grow">
-                <strong>{service.name}</strong>
-                <small>{service.description || 'No description'}</small>
-              </div>
-              <span>{service.ownerTeam}</span>
-              {isAdmin && (
-                <div className="actions">
-                  <button type="button" className="button" onClick={() => setEditing(service)}>
-                    Edit
-                  </button>
-                  <button type="button" className="button danger" onClick={() => remove(service)}>
-                    Delete
-                  </button>
+      <section>
+        {data.services.length === 0 ? (
+          <div className="panel">
+            <Empty title="No services yet">
+              <p>Incidents are logged against a service.</p>
+            </Empty>
+          </div>
+        ) : (
+          <ul className="list">
+            {data.services.map((service) => (
+              <li key={service._id} className="service-row">
+                <div className="grow">
+                  <strong>{service.name}</strong>
+                  <small>{service.description || 'No description'}</small>
                 </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                <span>{service.ownerTeam}</span>
+                {isAdmin && (
+                  <div className="actions">
+                    <button type="button" className="button" onClick={() => setEditing(service)}>
+                      Edit
+                    </button>
+                    <button type="button" className="button danger" onClick={() => remove(service)}>
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {isAdmin && <TeamRoles />}
 
       {editing && (
         <Modal

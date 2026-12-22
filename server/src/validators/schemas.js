@@ -65,6 +65,10 @@ export const statusSchema = z.strictObject({
 
 export const noteSchema = z.strictObject({ message: text('Note', 1, 1000) });
 
+export const updateUserRoleSchema = z.strictObject({
+  role: z.enum(['admin', 'engineer']),
+});
+
 export const listIncidentsSchema = z.object({
   status: z.enum([...STATUSES, 'open']).optional(),
   severity: z.enum(SEVERITIES).optional(),
