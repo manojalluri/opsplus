@@ -299,22 +299,21 @@ Screens also handle loading, empty lists and an unreachable server.
 
 ## 13. Testing
 
-Run `npm test`. There are 21 automated tests, using a temporary in-memory database:
+Run `npm test`. There are 25 automated tests, using a temporary in-memory database:
 
-- sign-up, sign-in, tokens and roles
+- sign-up, sign-in, tokens, roles, and admin role management
 - validation and injection attempts
-- declare, acknowledge, notes, severity change, resolve, reopen and delete
-- search, filters and dashboard results
-- averages, daily health, uptime merging and workflow rules
+- declare, acknowledge, notes, severity change, resolve, reopen (with dashboard counts) and delete
+- search, filters, multi-page pagination, filtered CSV export (with formula escaping) and dashboard results
+- editing services, averages, daily health, uptime merging and workflow rules
 
-Not covered by automated tests: the React screens, rate limiting, simultaneous saves and editing
-a service.
+Not covered by automated tests: the React screens, rate limiting and simultaneous saves.
 
 ## 14. Limitations
 
 - Anyone who can reach the app can register as an engineer.
 - The token is kept in `localStorage`; an HttpOnly cookie would be safer.
-- No password reset or role management screen.
+- No password reset flow.
 - No live updates; reload to see other people's changes.
 - An edit form opened before someone else's change will overwrite it on save.
 - Uptime comes from recorded incidents, not monitoring, and uses each incident's current severity.

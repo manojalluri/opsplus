@@ -131,9 +131,23 @@ List users for incident assignment dropdowns, sorted by `name` ascending.
 
 - **Errors:** `401`.
 
----
+### `PATCH /api/users/:id/role`
 
-## Dashboard
+Change a user's role between `admin` and `engineer`. Refuses to demote the last remaining `admin`.
+
+- **Role:** `admin`
+- **Body (strict):**
+  - `role`: `admin` | `engineer`
+- **Response `200`:**
+
+```json
+{
+  "user": { "_id": "6602...", "name": "Ravi Kumar", "role": "admin" }
+}
+```
+
+- **Errors:** `400` (invalid role or id), `401`, `403`, `404` (user not found), `409`
+  (`Cannot demote the last admin`).
 
 ### `GET /api/dashboard`
 
@@ -293,7 +307,17 @@ Search, filter, and paginate incidents (newest `startedAt` first; `timeline` omi
 
 - **Errors:** `400`, `401`.
 
-### `POST /api/incidents`
+### `GET /api/incidents/export`
+
+Download matching incidents as an RFC-4180 CSV file (`incidents.csv`). Accepts the same filter query
+parameters as `GET /api/incidents` (`status`, `severity`, `service`, `search`). Spreadsheet formula
+triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) are prefixed with a single quote (`'`).
+
+- **Role:** Any signed-in user
+- **Response `200`:** `Content-Type: text/csv; charset=utf-8`,
+  `Content-Disposition: attachment; filename="incidents.csv"`
+  - Columns: `Number,Title,Service,Severity,Status,Assignee,Started At,Acknowledged At,Resolved At`
+- **Errors:** `400`, `401`.
 
 Declare a new incident. Assigns the next sequential `number` from an atomic counter and writes the
 initial `created` timeline entry.

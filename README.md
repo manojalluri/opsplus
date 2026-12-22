@@ -20,9 +20,11 @@ incident in one place and turns that record into response and recovery metrics.
   Monitoring, and Resolved. Disallowed transitions are rejected by the API.
 - **Mini postmortem:** resolving requires both a root cause and a fix.
 - **Timeline:** status, severity, and assignee changes are recorded automatically alongside notes.
-- **Search and filters:** search by title or `INC-` number, filter by status/severity/service, and
-  paginate (filters live in the URL).
-- **Roles:** admins manage services and delete incidents; engineers run incidents.
+- **Search, filters, and CSV export:** search by title or `INC-` number, filter by
+  status/severity/service, paginate (filters live in the URL), and export filtered incidents to CSV
+  with spreadsheet formula-injection protection.
+- **Roles & team management:** admins manage services, delete incidents, and promote/demote team
+  members (the last admin cannot be demoted); engineers run incidents.
 - **States & responsiveness:** responsive layout with loading, empty, and error states.
 
 | Sign in | Incident detail |
@@ -108,25 +110,24 @@ NODE_ENV=production npm start   # serves both API and built client
 ## AI development experience
 
 - The first version of this codebase was generated with **Claude**.
-- **Antigravity** helped prepare the repository (linting/formatting configuration, documentation,
-  CI workflow, and git hygiene).
+- **Code0** (`frigga.code0` v2.3.6 in VS Code, connected to OpenRouter) was used to plan and draft
+  the `Incidents.jsx` component refactor on branch `code0/incidents-jsx`.
+- **Antigravity** helped prepare repository tooling (ESLint, Prettier, EditorConfig, GitHub Actions
+  CI), documentation, review fixes on the Code0 refactor, filtered CSV export, admin role
+  management, and additional API tests.
 
-> **TODO before submitting:** replace the table below with the tasks you actually completed using
-> Code0.
-
-How I used Code0: TODO
-
-| # | Task | How Code0 helped | What I verified myself | Outcome |
-| --- | --- | --- | --- | --- |
-| 1 | Split `Incidents.jsx` into focused components (`IncidentFilters`, `IncidentRow`, `Pager`) | Created task plan (`.code0/tasks/6b2a41dc18b0984e77156a41.md`) and drafted the 3 new components and `Incidents.jsx` update via OpenRouter (tokens ran out mid-task) | Reviewed the diff and fixed 4 issues: wrong relative imports (`./` → `../components/`), a missing closing `}` in JSX, unused/duplicate imports, and mounting `<Pager />` instead of the old inline `<nav>`; verified with `npm run lint`, `npm run format:check`, and `npm run build` | `Incidents.jsx` cleanly decomposed; 0 lint/format errors and passing build (46 modules) |
-| 2 | TODO | TODO | TODO | TODO |
-| 3 | TODO | TODO | TODO | TODO |
+| # | Task | Tool | How it helped | What I verified / fixed | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Split `Incidents.jsx` into focused components (`IncidentFilters`, `IncidentRow`, `Pager`) | **Code0** (`code0/incidents-jsx`) | Created task plan (`.code0/tasks/6b2a41dc18b0984e77156a41.md`) and drafted the 3 new components and `Incidents.jsx` update via OpenRouter (tokens ran out mid-task) | Reviewed the diff and fixed 4 issues: wrong relative imports (`./` → `../components/`), missing closing `}` in JSX, unused/duplicate imports, and mounting `<Pager />`; ran `npm run lint`, `npm run format:check`, and `npm run build` | `Incidents.jsx` cleanly decomposed; 0 lint/format errors and passing build (46 modules), merged via `--no-ff` |
+| 2 | Filtered CSV export (`GET /api/incidents/export` + Export CSV button) | Antigravity | Extracted `buildIncidentFilter`, added RFC-4180 CSV serialization with formula-injection neutralization, and wired Blob download button | Verified via `api.test.js` (`401` unauthenticated, active filter, `=1+1` and quote escaping), `lint`, `format:check`, and `build` | Working filtered CSV download with zero new dependencies |
+| 3 | Admin role management (`PATCH /api/users/:id/role` + Team & roles section) | Antigravity | Added admin-only role endpoint preventing demoting the last admin (`409`) and `TeamRoles` UI inside `Services.jsx` | Verified `403`, `409`, `400`, `404`, and `200` promote/demote flow in `api.test.js`, plus `lint` and `build` | Admins can manage team roles safely without lockout |
+| 4 | Extra API test coverage | Antigravity | Added tests for `PUT /api/services/:id`, reopening + dashboard counts, multi-page pagination, CSV export, and role management | Ran full `npm test` suite against in-memory MongoDB | 25/25 automated tests passing |
 
 ## Known limitations
 
 - Anyone who can reach the app can register as an engineer (no invites or SSO).
 - JWT is stored in `localStorage` rather than an HttpOnly cookie.
-- No password reset or admin role management UI yet.
+- No password reset flow.
 - Two simultaneous first-time registrations could both become `admin`.
 - No live updates; reload to see changes made by other users.
 - An edit form opened before someone else's save overwrites it on submit.
