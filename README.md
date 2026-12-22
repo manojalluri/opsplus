@@ -1,5 +1,7 @@
 # OpsPulse
 
+[![CI](https://github.com/manojalluri/opsplus/actions/workflows/ci.yml/badge.svg)](https://github.com/manojalluri/opsplus/actions/workflows/ci.yml)
+
 Incident management for small engineering teams, built with the MERN stack.
 
 ![Overview](docs/screenshots/overview.png)
