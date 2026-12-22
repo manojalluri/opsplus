@@ -118,7 +118,7 @@ How I used Code0: TODO
 
 | # | Task | How Code0 helped | What I verified myself | Outcome |
 | --- | --- | --- | --- | --- |
-| 1 | TODO | TODO | TODO | TODO |
+| 1 | Split `Incidents.jsx` into focused components (`IncidentFilters`, `IncidentRow`, `Pager`) | Created task plan (`.code0/tasks/6b2a41dc18b0984e77156a41.md`) and drafted the 3 new components and `Incidents.jsx` update via OpenRouter (tokens ran out mid-task) | Reviewed the diff and fixed 4 issues: wrong relative imports (`./` → `../components/`), a missing closing `}` in JSX, unused/duplicate imports, and mounting `<Pager />` instead of the old inline `<nav>`; verified with `npm run lint`, `npm run format:check`, and `npm run build` | `Incidents.jsx` cleanly decomposed; 0 lint/format errors and passing build (46 modules) |
 | 2 | TODO | TODO | TODO | TODO |
 | 3 | TODO | TODO | TODO | TODO |
 
