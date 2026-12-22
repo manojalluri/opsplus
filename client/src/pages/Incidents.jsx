@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Severity, Status } from '../components/Badges.jsx';
-import { Elapsed } from '../components/Elapsed.jsx';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { IncidentFilters } from '../components/IncidentFilters.jsx';
 import { IncidentForm } from '../components/IncidentForm.jsx';
+import { IncidentRow } from '../components/IncidentRow.jsx';
 import { Modal } from '../components/Modal.jsx';
+import { Pager } from '../components/Pager.jsx';
 import { Empty, ErrorState, Loading } from '../components/States.jsx';
 import { useApi } from '../hooks/useApi.js';
-import { formatDateTime, incidentCode, SEVERITY_LABELS, STATUS_LABELS } from '../utils/format.js';
 
 export default function Incidents() {
   // Filters live in the URL, so a filtered view can be bookmarked or shared.
@@ -60,53 +60,17 @@ export default function Incidents() {
         </button>
       </header>
 
-      <div className="filters">
-        <input
-          type="search"
-          aria-label="Search by title or number"
-          placeholder="Search title or INC number"
-          value={search}
-          maxLength={100}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select
-          aria-label="Status"
-          value={params.get('status') ?? ''}
-          onChange={(e) => update('status', e.target.value)}
-        >
-          <option value="">Any status</option>
-          <option value="open">All open</option>
-          {Object.entries(STATUS_LABELS).map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Severity"
-          value={params.get('severity') ?? ''}
-          onChange={(e) => update('severity', e.target.value)}
-        >
-          <option value="">Any severity</option>
-          {Object.entries(SEVERITY_LABELS).map(([v, l]) => (
-            <option key={v} value={v}>
-              {v}, {l.toLowerCase()}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Service"
-          value={params.get('service') ?? ''}
-          onChange={(e) => update('service', e.target.value)}
-        >
-          <option value="">Any service</option>
-          {services.data?.services.map((s) => (
-            <option key={s._id} value={s._id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <IncidentFilters
+        search={search}
+        setSearch={setSearch}
+        status={params.get('status') ?? ''}
+        onStatusChange={(value) => update('status', value)}
+        severity={params.get('severity') ?? ''}
+        onSeverityChange={(value) => update('severity', value)}
+        service={params.get('service') ?? ''}
+        onServiceChange={(value) => update('service', value)}
+        services={services.data}
+      />
 
       {error && <ErrorState error={error} onRetry={reload} />}
       {!data && loading && <Loading label="Loading incidents" />}
@@ -136,48 +100,10 @@ export default function Incidents() {
         <>
           <ul className="list" aria-busy={loading}>
             {data.incidents.map((incident) => (
-              <li key={incident._id}>
-                <Link to={`/incidents/${incident._id}`} className="incident-row">
-                  <Severity level={incident.severity} />
-                  <div className="grow">
-                    <strong>{incident.title}</strong>
-                    <small>
-                      {incidentCode(incident.number)}, {incident.service?.name},{' '}
-                      {formatDateTime(incident.startedAt)}
-                    </small>
-                  </div>
-                  <Status value={incident.status} />
-                  <span className="duration">
-                    <Elapsed from={incident.startedAt} to={incident.resolvedAt} />
-                  </span>
-                </Link>
-              </li>
+              <IncidentRow key={incident._id} incident={incident} />
             ))}
           </ul>
-          <nav className="pager" aria-label="Pages">
-            <span>
-              {data.total} {data.total === 1 ? 'incident' : 'incidents'}
-            </span>
-            <button
-              type="button"
-              className="button"
-              disabled={data.page <= 1}
-              onClick={() => update('page', String(data.page - 1))}
-            >
-              Previous
-            </button>
-            <span>
-              Page {data.page} of {data.pages}
-            </span>
-            <button
-              type="button"
-              className="button"
-              disabled={data.page >= data.pages}
-              onClick={() => update('page', String(data.page + 1))}
-            >
-              Next
-            </button>
-          </nav>
+          <Pager data={data} update={update} />
         </>
       )}
 
