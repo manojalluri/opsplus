@@ -79,6 +79,76 @@ describe('services', () => {
   test('service names are unique', async () => {
     await api.post('/api/services').set(as(admin)).send(body).expect(409);
   });
+
+  test('only an admin can update a service and names stay unique', async () => {
+    const created = await api
+      .post('/api/services')
+      .set(as(admin))
+      .send({ name: 'Auth', ownerTeam: 'Core' })
+      .expect(201);
+    const id = created.body.service._id;
+
+    await api
+      .put(`/api/services/${id}`)
+      .set(as(engineer))
+      .send({ name: 'Auth v2', ownerTeam: 'Platform' })
+      .expect(403);
+
+    const updated = await api
+      .put(`/api/services/${id}`)
+      .set(as(admin))
+      .send({ name: 'Auth v2', ownerTeam: 'Platform', description: 'SSO and JWT' })
+      .expect(200);
+    assert.equal(updated.body.service.name, 'Auth v2');
+    assert.equal(updated.body.service.ownerTeam, 'Platform');
+
+    await api.put(`/api/services/${id}`).set(as(admin)).send(body).expect(409);
+    await api.delete(`/api/services/${id}`).set(as(admin)).expect(204);
+  });
+});
+
+describe('user roles', () => {
+  test('only an admin can change roles and the last admin cannot be demoted', async () => {
+    await api
+      .patch(`/api/users/${engineer.user._id}/role`)
+      .set(as(engineer))
+      .send({ role: 'admin' })
+      .expect(403);
+
+    await api
+      .patch(`/api/users/${admin.user._id}/role`)
+      .set(as(admin))
+      .send({ role: 'engineer' })
+      .expect(409);
+
+    await api
+      .patch(`/api/users/${engineer.user._id}/role`)
+      .set(as(admin))
+      .send({ role: 'superadmin' })
+      .expect(400);
+
+    await api.patch('/api/users/not-an-id/role').set(as(admin)).send({ role: 'admin' }).expect(400);
+
+    await api
+      .patch('/api/users/000000000000000000000000/role')
+      .set(as(admin))
+      .send({ role: 'admin' })
+      .expect(404);
+
+    const promoted = await api
+      .patch(`/api/users/${engineer.user._id}/role`)
+      .set(as(admin))
+      .send({ role: 'admin' })
+      .expect(200);
+    assert.equal(promoted.body.user.role, 'admin');
+
+    const demoted = await api
+      .patch(`/api/users/${engineer.user._id}/role`)
+      .set(as(admin))
+      .send({ role: 'engineer' })
+      .expect(200);
+    assert.equal(demoted.body.user.role, 'engineer');
+  });
 });
 
 describe('incident workflow', () => {
@@ -152,6 +222,28 @@ describe('incident workflow', () => {
     assert.equal(res.body.incident.resolvedAt, null);
   });
 
+  test('reopening updates dashboard counts and allows re-resolving', async () => {
+    const url = `/api/incidents/${incidentId}/status`;
+    await api
+      .post(url)
+      .set(as(engineer))
+      .send({ status: 'resolved', rootCause: 'Bad deploy', resolution: 'Rolled back' })
+      .expect(200);
+
+    const closedDash = await api.get('/api/dashboard').set(as(engineer)).expect(200);
+    assert.equal(closedDash.body.summary.open, 0);
+
+    const reopened = await api
+      .post(url)
+      .set(as(engineer))
+      .send({ status: 'investigating' })
+      .expect(200);
+    assert.equal(reopened.body.incident.resolvedAt, null);
+
+    const openDash = await api.get('/api/dashboard').set(as(engineer)).expect(200);
+    assert.equal(openDash.body.summary.open, 1);
+  });
+
   test('filters, searches and paginates', async () => {
     const list = (query) => api.get('/api/incidents').query(query).set(as(engineer)).expect(200);
     assert.equal((await list({ status: 'open' })).body.total, 1);
@@ -171,6 +263,69 @@ describe('incident workflow', () => {
   test('only an admin can delete an incident', async () => {
     await api.delete(`/api/incidents/${incidentId}`).set(as(engineer)).expect(403);
     await api.delete(`/api/incidents/${incidentId}`).set(as(admin)).expect(204);
+  });
+
+  test('paginates across multiple pages and exports filtered CSV safely', async () => {
+    const payloads = [
+      {
+        title: 'Latency spike on EU cluster',
+        description: 'Response times exceeded 2s threshold',
+        service: serviceId,
+        severity: 'SEV2',
+      },
+      {
+        title: 'Queue backlog growing slowly',
+        description: 'Background jobs delayed by 10 minutes',
+        service: serviceId,
+        severity: 'SEV3',
+      },
+      {
+        title: '=1+1 formula, "quoted"',
+        description: 'Title intentionally triggers CSV escaping',
+        service: serviceId,
+        severity: 'SEV3',
+      },
+    ];
+    const createdIds = [];
+    for (const payload of payloads) {
+      const res = await api.post('/api/incidents').set(as(engineer)).send(payload).expect(201);
+      createdIds.push(res.body.incident._id);
+    }
+
+    const page1 = await api
+      .get('/api/incidents')
+      .query({ limit: 2, page: 1 })
+      .set(as(engineer))
+      .expect(200);
+    const page2 = await api
+      .get('/api/incidents')
+      .query({ limit: 2, page: 2 })
+      .set(as(engineer))
+      .expect(200);
+
+    assert.equal(page1.body.total, 3);
+    assert.equal(page1.body.pages, 2);
+    assert.equal(page1.body.incidents.length, 2);
+    assert.equal(page2.body.incidents.length, 1);
+    const ids = [...page1.body.incidents, ...page2.body.incidents].map((item) => item._id);
+    assert.equal(new Set(ids).size, 3);
+
+    await api.get('/api/incidents/export').expect(401);
+    const csvRes = await api
+      .get('/api/incidents/export')
+      .query({ severity: 'SEV3' })
+      .set(as(engineer))
+      .expect(200);
+    assert.match(csvRes.headers['content-type'], /text\/csv/);
+    assert.match(csvRes.headers['content-disposition'], /attachment; filename="incidents\.csv"/);
+    assert.match(csvRes.text, /^Number,Title,Service,Severity,Status,Assignee,/);
+    assert.match(csvRes.text, /"'=1\+1 formula, ""quoted"""/);
+    assert.match(csvRes.text, /Queue backlog growing slowly/);
+    assert.doesNotMatch(csvRes.text, /Latency spike on EU cluster/);
+
+    for (const id of createdIds) {
+      await api.delete(`/api/incidents/${id}`).set(as(admin)).expect(204);
+    }
   });
 
   test('unknown API routes return JSON 404', async () => {
